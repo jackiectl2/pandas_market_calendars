@@ -153,6 +153,8 @@ def merge_schedules(schedules: list[pd.DataFrame], how: Literal["outer", "inner"
     Given a list of schedules will return a merged schedule. The merge method (how) will either return the superset
     of any datetime when any schedule is open (outer) or only the datetime where all markets are open (inner)
 
+    Schedules in different time zones are merged in UTC. A shared time zone is preserved.
+
     CAVEATS:
         * This does not work for schedules with breaks, the break information will be lost.
         * Only "market_open" and "market_close" are considered, other market times are not yet supported.
@@ -169,6 +171,13 @@ def merge_schedules(schedules: list[pd.DataFrame], how: Literal["outer", "inner"
     result = schedules[0]
     for schedule in schedules[1:]:
         result = result.merge(schedule, how=how, right_index=True, left_index=True)
+        # Reducing columns in different time zones produces object dtype, which date_range cannot use.
+        for column in ("market_open", "market_close"):
+            left, right = f"{column}_x", f"{column}_y"
+            x, y = result[left].dtype, result[right].dtype
+            if isinstance(x, pd.DatetimeTZDtype) and isinstance(y, pd.DatetimeTZDtype) and x.tz != y.tz:
+                result[left] = result[left].dt.tz_convert("UTC")
+                result[right] = result[right].dt.tz_convert("UTC")
         if how == "outer":
             result["market_open"] = result[["market_open_x", "market_open_y"]].min(axis=1)
             result["market_close"] = result[["market_close_x", "market_close_y"]].max(axis=1)

@@ -79,6 +79,20 @@ def test_merge_schedules():
         mcal.merge_schedules([sch1, sch2], how="left")
 
 
+@pytest.mark.parametrize("how", ["inner", "outer"])
+def test_merge_schedules_local_time_zones(how):
+    # The US changes clocks before the UK, and only New York trades on Easter Monday.
+    calendars = [mcal.get_calendar("LSE"), mcal.get_calendar("NYSE")]
+    start, end = "2024-03-08", "2024-04-02"
+    local = [cal.schedule(start, end, tz=cal.tz) for cal in calendars]
+    utc = [cal.schedule(start, end) for cal in calendars]
+
+    merged = mcal.merge_schedules(local, how=how)
+    expected = mcal.merge_schedules(utc, how=how)
+    assert_frame_equal(merged, expected)
+    assert mcal.date_range(merged, "1h").equals(mcal.date_range(expected, "1h"))
+
+
 def test_merge_schedules_inner_excludes_reported_non_overlapping_session():
     nyse = mcal.get_calendar("XNYS")
     xetra = mcal.get_calendar("XETR")
